@@ -1,0 +1,2420 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Illusionist OS: Grimoire</title>
+
+  <!-- iOS PWA-ish -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Illusionist OS" />
+  <meta name="theme-color" content="#050507" />
+  <link rel="apple-touch-icon" href="./icon.png" />
+
+  <!-- Manifest inlined via data URL -->
+  <link id="dyn-manifest" rel="manifest" />
+
+  <!-- CDNs -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    :root{
+      --gold:#f59e0b;
+      --bg:#050507;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    html, body { height: 100%; }
+    body{
+      font-family:'Inter',sans-serif;
+      background: var(--bg);
+      color:#e2e8f0;
+      min-height:100dvh;
+      width:100%;
+      overflow-x:hidden;
+      overscroll-behavior-x: none;
+      -webkit-text-size-adjust: 100%;
+    }
+    h1,h2,h3,.font-display{font-family:'Cinzel',serif}
+
+    .noise-overlay{
+      position:fixed;inset:0;
+      pointer-events:none;z-index:0;opacity:.03;
+      background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+    }
+
+    .glass{
+      background:linear-gradient(180deg,rgba(30,41,59,.7) 0%, rgba(15,23,42,.6) 100%);
+      backdrop-filter:blur(24px);
+      -webkit-backdrop-filter:blur(24px);
+      border:1px solid rgba(255,255,255,.08);
+      box-shadow:0 4px 30px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.05);
+    }
+
+    ::-webkit-scrollbar{width:4px}
+    ::-webkit-scrollbar-track{background:transparent}
+    ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:10px}
+
+    .magic-input {
+      background: rgba(0,0,0,0.3);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: white;
+      transition: all 0.2s;
+    }
+    .magic-input:focus {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.2);
+      outline: none;
+    }
+
+    .notes-grid{
+      display:grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+      align-items: start;
+    }
+    .notes-list{
+      display:flex;
+      flex-direction:column;
+      gap: 0.75rem;
+    }
+
+    /* Card actions */
+    .card-actions{
+      display:flex;
+      gap:6px;
+      align-items:center;
+      opacity: 0.0;
+      transform: translateY(-2px);
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .note-card:hover .card-actions{ opacity: 1; transform: translateY(0); }
+    @media (hover: none){
+      .card-actions{ opacity: 1; transform:none; } /* mobile: always visible */
+    }
+
+    /* Teleprompter */
+    .prompter-mirror { transform: scaleX(-1); }
+    #prompter-scroll-area{
+      scroll-behavior:auto;
+      mask-image: linear-gradient(to bottom, transparent 0%, black 10%, black 90%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 10%, black 90%, transparent 100%);
+    }
+
+    /* Toast */
+    #toast-wrap{
+      position: fixed;
+      left: calc(12px + var(--safe-left));
+      right: calc(12px + var(--safe-right));
+      top: calc(10px + var(--safe-top));
+      z-index: 1000;
+      pointer-events:none;
+      display:flex;
+      justify-content:center;
+    }
+    .toast{
+      pointer-events:auto;
+      max-width: 760px;
+      width: 100%;
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(15,17,21,.85);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 10px 35px rgba(0,0,0,.55);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display:flex;
+      gap:10px;
+      align-items:flex-start;
+      animation: toastIn .22s ease-out forwards;
+    }
+    @keyframes toastIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes toastOut{to{opacity:0;transform:translateY(-8px)}}
+    .toast.out{animation: toastOut .18s ease-in forwards}
+
+    /* Popover */
+    .popover{
+      position:absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: min(380px, calc(100vw - 24px));
+      z-index: 200;
+      border-radius: 14px;
+      overflow:hidden;
+      border:1px solid rgba(255,255,255,.10);
+      background: rgba(15,17,21,.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 12px 40px rgba(0,0,0,.6);
+      display:none;
+    }
+    .popover.show{display:block}
+
+    /* Mini checklist popover */
+    .mini-pop{
+      position:absolute;
+      inset: auto 12px 12px 12px;
+      z-index: 30;
+      border-radius: 14px;
+      overflow:hidden;
+      border:1px solid rgba(255,255,255,.10);
+      background: rgba(10,12,16,.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 14px 46px rgba(0,0,0,.65);
+      display:none;
+      max-height: 260px;
+    }
+    .mini-pop.show{display:block}
+
+    /* Tag chip */
+    .tagchip{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.04);
+      color: rgba(226,232,240,.9);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      cursor:pointer;
+      user-select:none;
+    }
+    .tagchip:hover{ background: rgba(255,255,255,.07); }
+
+    @media (prefers-reduced-motion: reduce){
+      * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+
+<body class="flex flex-col" style="padding-top: var(--safe-top); padding-bottom: var(--safe-bottom);">
+  <div class="noise-overlay"></div>
+  <div class="fixed inset-0 bg-gradient-to-br from-indigo-950/30 via-transparent to-amber-950/20 pointer-events-none z-[-1]"></div>
+  <canvas id="bg-canvas" class="fixed inset-0 z-[-1]"></canvas>
+
+  <div id="toast-wrap"></div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 bg-[#050507]/80 backdrop-blur-md border-b border-white/5 px-4 py-3"
+          style="padding-top: calc(12px + var(--safe-top)); padding-left: calc(16px + var(--safe-left)); padding-right: calc(16px + var(--safe-right));">
+    <div class="max-w-7xl mx-auto flex flex-col gap-3">
+
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="relative w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-xl bg-[#0f0f13] border border-amber-500/20 shadow-[0_0_15px_rgba(245,158,11,0.15)]">
+            <i data-lucide="book-open" class="w-5 h-5 text-amber-500"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-lg font-bold text-transparent bg-clip-text bg-gradient-to-r from-amber-200 to-amber-600 font-display tracking-wide truncate">ILLUSIONIST OS</h1>
+            <p class="text-[10px] text-slate-500 uppercase tracking-[0.2em] font-bold">Гримуар</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0 relative">
+          <button id="btn-view" onclick="window.toggleViewMode()"
+                  class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition"
+                  title="Плитки / Список">
+            <i data-lucide="layout-grid" class="w-5 h-5 text-slate-300"></i>
+          </button>
+
+          <button id="btn-templates" onclick="window.toggleTemplatePopover()"
+                  class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition"
+                  title="Быстрые шаблоны">
+            <i data-lucide="wand-2" class="w-5 h-5 text-slate-300"></i>
+          </button>
+
+          <div id="templates-popover" class="popover">
+            <div class="px-4 py-3 border-b border-white/10">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Шаблоны (по текущему типу)</div>
+              <div class="text-[10px] text-slate-500 mt-1">Вставляет структуру. Если поле не пустое — спросит.</div>
+            </div>
+            <div id="templates-list" class="p-2 space-y-1"></div>
+          </div>
+
+          <button id="btn-lock" onclick="window.openLockModal()"
+                  class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition"
+                  title="PIN / Секреты">
+            <i data-lucide="shield" class="w-5 h-5 text-slate-300"></i>
+          </button>
+
+          <button onclick="window.exportData()"
+                  class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition"
+                  title="Экспорт">
+            <i data-lucide="download" class="w-5 h-5 text-slate-300"></i>
+          </button>
+
+          <label class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition cursor-pointer"
+                 title="Импорт">
+            <i data-lucide="upload" class="w-5 h-5 text-slate-300"></i>
+            <input id="import-file" type="file" accept="application/json" class="hidden" onchange="window.importData(event)">
+          </label>
+        </div>
+      </div>
+
+      <!-- Search + Sort -->
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500"></i>
+          <input id="search-input"
+                 type="text"
+                 placeholder="Поиск: текст + #теги (например: #сцена #карты финал)"
+                 class="w-full bg-white/5 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white focus:border-amber-500/50 outline-none transition-all placeholder:text-slate-600">
+        </div>
+
+        <select id="sort-select"
+                class="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 outline-none focus:border-amber-500/50"
+                onchange="window.renderNotes()">
+          <option value="pinned_then_updated_desc">Сначала pinned, потом новые</option>
+          <option value="updated_desc">Сначала новые</option>
+          <option value="updated_asc">Сначала старые</option>
+          <option value="title_asc">По названию A→Я</option>
+          <option value="title_desc">По названию Я→A</option>
+          <option value="type">По типу</option>
+        </select>
+      </div>
+
+      <!-- Filters -->
+      <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+        <button onclick="window.setFilter('all')" class="filter-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider border border-amber-500 bg-amber-500/10 text-amber-400 transition-all" data-type="all">Все</button>
+        <button onclick="window.setFilter('idea')" class="filter-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider border border-white/5 bg-white/5 text-slate-400 hover:text-white transition-all" data-type="idea">Идеи</button>
+        <button onclick="window.setFilter('script')" class="filter-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider border border-white/5 bg-white/5 text-slate-400 hover:text-white transition-all" data-type="script">Сценарии</button>
+        <button onclick="window.setFilter('secret')" class="filter-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider border border-white/5 bg-white/5 text-slate-400 hover:text-white transition-all" data-type="secret">Секреты</button>
+        <button onclick="window.setFilter('checklist')" class="filter-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider border border-white/5 bg-white/5 text-slate-400 hover:text-white transition-all" data-type="checklist">Чек-листы</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl mx-auto w-full p-4" style="padding-left: calc(16px + var(--safe-left)); padding-right: calc(16px + var(--safe-right));">
+    <div id="notes-grid" class="notes-grid"></div>
+
+    <div id="empty-state" class="hidden flex flex-col items-center justify-center mt-20 opacity-40">
+      <i data-lucide="scroll" class="w-16 h-16 text-slate-600 mb-4"></i>
+      <p class="text-slate-500 text-sm font-display">Гримуар пуст…</p>
+    </div>
+  </main>
+
+  <!-- FAB -->
+  <button onclick="window.openModal()"
+          class="fixed w-14 h-14 rounded-full bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-[0_0_20px_rgba(245,158,11,0.4)] flex items-center justify-center z-30 hover:scale-110 transition-transform active:scale-95 border border-white/20"
+          style="right: calc(1.5rem + var(--safe-right)); bottom: calc(1.5rem + var(--safe-bottom));">
+    <i data-lucide="plus" class="w-7 h-7"></i>
+  </button>
+
+  <!-- Editor Modal -->
+  <div id="editor-modal" class="fixed inset-0 z-50 hidden">
+    <div class="absolute inset-0 bg-black/80 backdrop-blur-sm" onclick="window.closeModal()"></div>
+
+    <div class="absolute inset-x-0 bottom-0 md:top-1/2 md:bottom-auto md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[680px] md:max-h-[85vh]
+                h-[92vh] bg-[#0f1115] md:rounded-2xl rounded-t-2xl border border-white/10 shadow-2xl flex flex-col"
+         style="padding-bottom: var(--safe-bottom);">
+
+      <!-- Draft banner -->
+      <div id="draft-banner" class="hidden px-4 py-3 border-b border-white/5 bg-white/[0.02]">
+        <div class="flex items-center justify-between gap-3">
+          <div class="text-xs text-slate-300 flex items-center gap-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+            Найден черновик. Восстановить?
+          </div>
+          <div class="flex gap-2">
+            <button onclick="window.restoreDraft()" class="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/25 text-amber-300 text-[10px] font-bold uppercase">Да</button>
+            <button onclick="window.discardDraft()" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-slate-300 text-[10px] font-bold uppercase">Нет</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between p-4 border-b border-white/5 bg-white/[0.02]">
+        <div class="flex gap-2 overflow-x-auto no-scrollbar max-w-[76%]">
+          <button onclick="window.setEditorType('idea')" class="type-sel px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border border-amber-500 bg-amber-500/20 text-amber-400 transition" id="type-btn-idea">
+            <i data-lucide="lightbulb" class="w-3 h-3 inline mr-1"></i>Идея
+          </button>
+          <button onclick="window.setEditorType('script')" class="type-sel px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border border-white/10 bg-white/5 text-slate-400 transition" id="type-btn-script">
+            <i data-lucide="scroll-text" class="w-3 h-3 inline mr-1"></i>Сценарий
+          </button>
+          <button onclick="window.setEditorType('secret')" class="type-sel px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border border-white/10 bg-white/5 text-slate-400 transition" id="type-btn-secret">
+            <i data-lucide="eye-off" class="w-3 h-3 inline mr-1"></i>Секрет
+          </button>
+          <button onclick="window.setEditorType('checklist')" class="type-sel px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border border-white/10 bg-white/5 text-slate-400 transition" id="type-btn-checklist">
+            <i data-lucide="list-checks" class="w-3 h-3 inline mr-1"></i>Чек-лист
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="window.applyTemplateQuick()"
+                  class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10"
+                  title="Шаблон">
+            <i data-lucide="wand-2" class="w-3 h-3 inline mr-1"></i>Шаблон
+          </button>
+
+          <button onclick="window.closeModal()" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition" title="Закрыть">
+            <i data-lucide="x" class="w-4 h-4 text-slate-300"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="flex-1 overflow-y-auto p-5 space-y-5" style="overscroll-behavior: contain;">
+        <div class="space-y-3">
+          <input type="text" id="inp-title" placeholder="Название… (можно писать #теги прямо тут)"
+                 class="w-full bg-transparent border-none text-xl md:text-2xl font-display font-bold text-white placeholder:text-slate-600 outline-none p-0">
+
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+              <button onclick="window.setCategory('cards')" class="cat-btn p-2 rounded-lg bg-white/5 border border-white/5 text-slate-400 hover:text-purple-400 hover:border-purple-500/30 transition" id="cat-cards" title="Карты"><i data-lucide="spade" class="w-4 h-4"></i></button>
+              <button onclick="window.setCategory('coins')" class="cat-btn p-2 rounded-lg bg-white/5 border border-white/5 text-slate-400 hover:text-yellow-400 hover:border-yellow-500/30 transition" id="cat-coins" title="Монеты"><i data-lucide="coins" class="w-4 h-4"></i></button>
+              <button onclick="window.setCategory('mental')" class="cat-btn p-2 rounded-lg bg-white/5 border border-white/5 text-slate-400 hover:text-emerald-400 hover:border-emerald-500/30 transition" id="cat-mental" title="Ментализм"><i data-lucide="brain-circuit" class="w-4 h-4"></i></button>
+              <button onclick="window.setCategory('stage')" class="cat-btn p-2 rounded-lg bg-white/5 border border-white/5 text-slate-400 hover:text-amber-400 hover:border-amber-500/30 transition" id="cat-stage" title="Сцена"><i data-lucide="curtain" class="w-4 h-4"></i></button>
+              <button onclick="window.setCategory('tech')" class="cat-btn p-2 rounded-lg bg-white/5 border border-white/5 text-slate-400 hover:text-blue-400 hover:border-blue-500/30 transition" id="cat-tech" title="Реквизит/Крафт"><i data-lucide="hammer" class="w-4 h-4"></i></button>
+            </div>
+
+            <div class="flex items-center gap-2 bg-black/30 px-3 py-1.5 rounded-lg border border-white/5">
+              <i data-lucide="timer" class="w-3 h-3 text-slate-500"></i>
+              <span id="timer-display" class="font-mono text-xs text-amber-500 font-bold">00:00</span>
+              <button onclick="window.toggleTimer()" id="timer-btn" class="text-[10px] uppercase font-bold text-slate-400 hover:text-white ml-2">Старт</button>
+            </div>
+          </div>
+        </div>
+
+        <hr class="border-white/5">
+
+        <!-- IDEA -->
+        <div id="area-idea" class="editor-area">
+          <textarea id="inp-idea" class="magic-input w-full h-64 rounded-xl p-4 text-sm resize-none"
+                    placeholder="Опиши идею, метод или мысль… (можно добавлять #теги)"></textarea>
+          <div class="mt-3 flex gap-2 flex-wrap">
+            <button onclick="window.applyTemplate('idea_basic')" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10">Скелет идеи</button>
+            <button onclick="window.applyTemplate('idea_presentation')" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10">Подача</button>
+            <button onclick="window.applyTemplate('idea_risks')" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10">Риски/провалы</button>
+          </div>
+        </div>
+
+        <!-- SCRIPT -->
+        <div id="area-script" class="editor-area hidden h-80 flex-col gap-3">
+          <div class="flex justify-between items-center">
+            <div class="text-[10px] uppercase font-bold text-slate-600">Паттер / Действия</div>
+            <button onclick="window.startTeleprompter()"
+                    class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-bold uppercase hover:bg-emerald-500/20 transition">
+              <i data-lucide="play-circle" class="w-3 h-3"></i> Телесуфлер
+            </button>
+          </div>
+
+          <div class="flex-1 flex flex-col md:flex-row gap-3 min-h-0">
+            <div class="flex-1 flex flex-col h-full">
+              <label class="text-[10px] uppercase font-bold text-slate-500 mb-1 flex items-center gap-1"><i data-lucide="mic" class="w-3 h-3"></i> Речь</label>
+              <textarea id="inp-script-speech" class="magic-input flex-1 w-full rounded-xl p-3 text-sm resize-none" placeholder="Текст для суфлёра… (#теги тоже можно)"></textarea>
+            </div>
+            <div class="flex-1 flex flex-col h-full">
+              <label class="text-[10px] uppercase font-bold text-slate-500 mb-1 flex items-center gap-1"><i data-lucide="hand" class="w-3 h-3"></i> Действия</label>
+              <textarea id="inp-script-action" class="magic-input flex-1 w-full rounded-xl p-3 text-sm resize-none italic text-slate-300" placeholder="Что делают руки, паузы, взгляды…"></textarea>
+            </div>
+          </div>
+
+          <div class="mt-1 flex gap-2 flex-wrap">
+            <button onclick="window.applyTemplate('script_classic')" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10">Классика 60–90с</button>
+            <button onclick="window.applyTemplate('script_comedy')" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10">Comedy beat</button>
+            <button onclick="window.applyTemplate('script_stage')" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10">Сцена</button>
+          </div>
+        </div>
+
+        <!-- SECRET -->
+        <div id="area-secret" class="editor-area hidden">
+          <div class="flex items-center justify-between gap-3 mb-2">
+            <div class="text-[10px] uppercase font-bold text-red-400 tracking-widest">TOP SECRET</div>
+            <button onclick="window.openLockModal()"
+                    class="text-[10px] uppercase font-bold text-slate-300 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10">
+              <i data-lucide="shield" class="w-3 h-3 inline mr-1"></i>PIN
+            </button>
+          </div>
+          <textarea id="inp-secret" class="magic-input w-full h-64 rounded-xl p-4 text-sm resize-none border-red-500/20 focus:border-red-500/50"
+                    placeholder="Секрет. Если PIN включён и разблокирован — сохраню ЗАШИФРОВАНО. (#теги тоже можно)"></textarea>
+          <p class="text-[10px] text-slate-600 mt-2 flex items-center gap-1">
+            <i data-lucide="shield-alert" class="w-3 h-3"></i>
+            Без PIN — это просто текст. С PIN — шифрование.
+          </p>
+
+          <div class="mt-3 flex gap-2 flex-wrap">
+            <button onclick="window.applyTemplate('secret_structure')" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10">Структура секрета</button>
+          </div>
+        </div>
+
+        <!-- CHECKLIST -->
+        <div id="area-checklist" class="editor-area hidden">
+          <div class="flex gap-2 mb-3">
+            <input type="text" id="inp-check-item" class="magic-input flex-1 rounded-lg px-3 py-2 text-sm" placeholder="Добавить пункт…" onkeypress="if(event.key==='Enter') window.addCheckItem()">
+            <button onclick="window.addCheckItem()" class="bg-white/10 hover:bg-white/20 rounded-lg px-3 text-white transition" title="Добавить">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <ul id="checklist-container" class="space-y-2 max-h-60 overflow-y-auto pr-1"></ul>
+
+          <div class="mt-3 flex gap-2 flex-wrap">
+            <button onclick="window.applyTemplate('check_micro')" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10">Микро-шоу</button>
+            <button onclick="window.applyTemplate('check_stage')" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10">Сцена</button>
+            <button onclick="window.applyTemplate('check_before_go')" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10">Перед выходом</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="p-4 border-t border-white/5 bg-black/20 flex gap-3"
+           style="padding-bottom: calc(1rem + var(--safe-bottom));">
+        <button onclick="window.deleteNote()" id="btn-delete"
+                class="px-4 py-3 rounded-xl border border-red-500/20 text-red-400 hover:bg-red-500/10 transition hidden" title="Удалить">
+          <i data-lucide="trash-2" class="w-5 h-5"></i>
+        </button>
+
+        <button onclick="window.saveNote()"
+                class="flex-1 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold shadow-lg hover:scale-[1.02] transition uppercase tracking-wider text-sm">
+          Сохранить
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Teleprompter -->
+  <div id="teleprompter" class="fixed inset-0 z-[100] bg-black hidden flex-col">
+    <div id="prompter-scroll-area" class="flex-1 overflow-y-scroll no-scrollbar relative w-full" onclick="window.togglePrompterPlay()">
+      <div class="max-w-3xl mx-auto px-6 py-[45vh] min-h-full">
+        <div id="prompter-content" class="text-white font-display font-bold leading-[1.6] text-center transition-all origin-center"></div>
+      </div>
+    </div>
+
+    <div class="bg-zinc-900/90 backdrop-blur border-t border-white/10 p-4 flex flex-col gap-3 shrink-0"
+         style="padding-bottom: calc(1rem + var(--safe-bottom));">
+      <div class="flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2 flex-1">
+          <i data-lucide="rabbit" class="w-4 h-4 text-slate-400"></i>
+          <input type="range" min="0" max="10" step="0.5" value="2" id="prompter-speed"
+                 class="w-full accent-amber-500 h-1 bg-white/20 rounded-lg appearance-none cursor-pointer">
+        </div>
+        <div class="flex items-center gap-2 flex-1">
+          <i data-lucide="type" class="w-4 h-4 text-slate-400"></i>
+          <input type="range" min="20" max="84" step="2" value="40" id="prompter-font"
+                 class="w-full accent-white h-1 bg-white/20 rounded-lg appearance-none cursor-pointer"
+                 oninput="window.updatePrompterFont()">
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between mt-1">
+        <button onclick="window.stopTeleprompter()" class="px-4 py-2 rounded-lg bg-white/10 text-xs font-bold uppercase text-slate-300 hover:text-white">Закрыть</button>
+
+        <div class="flex items-center gap-3">
+          <button onclick="window.togglePrompterMirror()" class="p-3 rounded-full bg-white/5 hover:bg-white/10 text-slate-300" title="Зеркально">
+            <i data-lucide="flip-horizontal" class="w-5 h-5"></i>
+          </button>
+
+          <button onclick="window.togglePrompterPlay()" id="prompter-play-btn"
+                  class="w-12 h-12 rounded-full bg-amber-500 text-black flex items-center justify-center shadow-lg hover:scale-105 transition">
+            <i data-lucide="pause" class="w-6 h-6 fill-current"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="text-[10px] text-slate-500 text-center">
+        Тап по экрану — пауза/плей. Скорость 0 = стоп.
+      </div>
+    </div>
+  </div>
+
+  <!-- PIN Modal -->
+  <div id="lock-modal" class="fixed inset-0 z-[200] hidden">
+    <div class="absolute inset-0 bg-black/80 backdrop-blur-sm" onclick="window.closeLockModal()"></div>
+
+    <div class="absolute inset-x-0 bottom-0 md:top-1/2 md:bottom-auto md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[560px]
+                bg-[#0f1115] md:rounded-2xl rounded-t-2xl border border-white/10 shadow-2xl"
+         style="padding-bottom: var(--safe-bottom);">
+      <div class="p-4 border-b border-white/5 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="shield" class="w-5 h-5 text-amber-400"></i>
+          <div class="font-display font-bold">PIN / Шифрование “Секретов”</div>
+        </div>
+        <button onclick="window.closeLockModal()" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition">
+          <i data-lucide="x" class="w-4 h-4 text-slate-300"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="text-xs text-slate-400 leading-relaxed">
+          PIN включён → секреты сохраняются <span class="text-slate-200 font-semibold">зашифрованно</span>.
+          PIN выключен → это просто текст (blur не защита).
+        </div>
+
+        <div class="glass rounded-xl p-4 space-y-2">
+          <div class="text-[10px] uppercase font-bold tracking-wider text-slate-500">Статус</div>
+          <div class="flex items-center justify-between gap-3">
+            <div id="pin-status" class="text-sm text-slate-200">—</div>
+            <div id="unlock-status" class="text-xs text-slate-400">—</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="space-y-2">
+            <div class="text-[10px] uppercase font-bold tracking-wider text-slate-500">Установить / сменить PIN</div>
+            <input id="pin-new" type="password" inputmode="numeric" placeholder="Новый PIN" class="magic-input w-full rounded-lg px-3 py-2 text-sm">
+            <input id="pin-new2" type="password" inputmode="numeric" placeholder="Повтори PIN" class="magic-input w-full rounded-lg px-3 py-2 text-sm">
+            <button onclick="window.setPin()"
+                    class="w-full py-2.5 rounded-lg bg-amber-500/15 border border-amber-500/25 text-amber-300 text-xs font-bold uppercase hover:bg-amber-500/20">
+              Сохранить PIN
+            </button>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-[10px] uppercase font-bold tracking-wider text-slate-500">Разблокировать</div>
+            <input id="pin-enter" type="password" inputmode="numeric" placeholder="Введите PIN" class="magic-input w-full rounded-lg px-3 py-2 text-sm">
+            <button onclick="window.unlockPin()"
+                    class="w-full py-2.5 rounded-lg bg-white/10 border border-white/10 text-slate-200 text-xs font-bold uppercase hover:bg-white/15">
+              Разблокировать
+            </button>
+
+            <div class="pt-2">
+              <button onclick="window.clearPin()"
+                      class="w-full py-2.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-300 text-xs font-bold uppercase hover:bg-red-500/15">
+                Отключить PIN
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="text-[10px] text-slate-600">
+          Важно: если отключить PIN — уже зашифрованные секреты не “раскроются сами”.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**********************
+     * MANIFEST
+     **********************/
+    (function setManifest(){
+      const icon = "./icon.png";
+      const manifest = {
+        name: "Illusionist OS: Grimoire",
+        short_name: "Illusionist OS",
+        start_url: "./index.html",
+        display: "standalone",
+        background_color: "#050507",
+        theme_color: "#050507",
+        icons: [
+          { src: icon, sizes: "192x192", type: "image/png" },
+          { src: icon, sizes: "512x512", type: "image/png" }
+        ]
+      };
+      const json = JSON.stringify(manifest);
+      const href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(json);
+      document.getElementById("dyn-manifest").setAttribute("href", href);
+    })();
+
+    /**********************
+     * CONSTANTS / STORAGE
+     **********************/
+    const STORAGE_KEY = "illusionist_grimoire_onefile_v2";
+    const DRAFT_KEY   = "illusionist_grimoire_draft_onefile_v2";
+    const PIN_KEY     = "illusionist_grimoire_pin_onefile_v1";
+    const PREF_VIEW   = "illusionist_grimoire_viewmode_v1";
+
+    const CAT_ICONS = {
+      cards: "spade",
+      coins: "coins",
+      mental: "brain-circuit",
+      stage: "curtain",
+      tech: "hammer",
+      general: "sparkles"
+    };
+    const CAT_COLORS = {
+      cards: "text-purple-400",
+      coins: "text-yellow-400",
+      mental: "text-emerald-400",
+      stage: "text-amber-400",
+      tech: "text-blue-400",
+      general: "text-slate-400"
+    };
+    const TYPE_LABEL = { idea: 'Идея', script: 'Сценарий', secret: 'Секрет', checklist: 'Чек-лист' };
+
+    /**********************
+     * STATE
+     **********************/
+    let notes = [];
+    let currentFilter = "all";
+    let editingId = null;
+
+    let editorType = "idea";
+    let editorCategory = "cards";
+    let tempChecklist = [];
+
+    let timerInterval = null;
+    let timerSeconds = 0;
+    let isTimerRunning = false;
+
+    let prompterRAF = null;
+    let prompterPlaying = false;
+    let prompterLastTs = 0;
+    let isMirrored = false;
+
+    let searchDebounce = null;
+    let draftDebounce = null;
+
+    let viewMode = "grid";
+
+    let pinMeta = null;
+    let sessionKey = null;
+    let isUnlocked = false;
+
+    // open mini checklist popover (only one)
+    let openMiniId = null;
+
+    /**********************
+     * UTIL
+     **********************/
+    function escapeHtml(str){
+      return String(str ?? "").replace(/[&<>"']/g, s => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+      }[s]));
+    }
+    function haptic(pattern = 10){
+      try{ if(navigator.vibrate) navigator.vibrate(pattern); }catch(e){}
+    }
+    function toast(message, kind="info", timeout=2200){
+      const wrap = document.getElementById("toast-wrap");
+      const el = document.createElement("div");
+      el.className = "toast";
+      const icon = kind==="ok" ? "check-circle-2" : kind==="warn" ? "triangle-alert" : kind==="err" ? "x-circle" : "sparkles";
+      const tint = kind==="ok" ? "text-emerald-300" : kind==="warn" ? "text-amber-300" : kind==="err" ? "text-red-300" : "text-slate-200";
+      el.innerHTML = `
+        <i data-lucide="${icon}" class="w-5 h-5 ${tint} mt-[1px] shrink-0"></i>
+        <div class="text-xs text-slate-200 leading-relaxed">${message}</div>
+      `;
+      wrap.innerHTML = "";
+      wrap.appendChild(el);
+      lucide.createIcons();
+      setTimeout(() => {
+        el.classList.add("out");
+        setTimeout(()=>{ if(wrap.contains(el)) wrap.removeChild(el); }, 220);
+      }, timeout);
+    }
+    function safeConfirm(text){ return confirm(text); }
+
+    async function copyToClipboard(text){
+      try{
+        await navigator.clipboard.writeText(text);
+        toast("Скопировано.", "ok");
+        haptic(8);
+        return true;
+      }catch(e){
+        try{
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.left = "-9999px";
+          document.body.appendChild(ta);
+          ta.focus(); ta.select();
+          const ok = document.execCommand("copy");
+          ta.remove();
+          if(ok){
+            toast("Скопировано.", "ok");
+            haptic(8);
+            return true;
+          }
+        }catch(_){}
+        toast("Не удалось скопировать.", "err");
+        haptic([40,40,40]);
+        return false;
+      }
+    }
+
+    /**********************
+     * TAGS
+     **********************/
+    // tags like #сцена #cards #show-1 #тест_2
+    const TAG_RE = /(^|\s)#([a-zA-Zа-яА-Я0-9_\-]{2,32})/g;
+
+    function extractTagsFromText(text){
+      const tags = [];
+      if(!text) return tags;
+      const s = String(text);
+      let m;
+      while((m = TAG_RE.exec(s)) !== null){
+        tags.push(m[2].toLowerCase());
+      }
+      return tags;
+    }
+    function uniq(arr){
+      return Array.from(new Set(arr.filter(Boolean)));
+    }
+    function computeTagsForDraft(type, title, contentObj){
+      let bag = [];
+      bag.push(...extractTagsFromText(title));
+      if(type === "idea"){
+        bag.push(...extractTagsFromText(contentObj?.text));
+      }else if(type === "script"){
+        bag.push(...extractTagsFromText(contentObj?.speech));
+        bag.push(...extractTagsFromText(contentObj?.action));
+      }else if(type === "checklist"){
+        const items = contentObj?.items || [];
+        items.forEach(i => bag.push(...extractTagsFromText(i.text)));
+      }else if(type === "secret"){
+        // plain only (when editing before encrypt)
+        bag.push(...extractTagsFromText(contentObj?.text));
+      }
+      // also allow tag by category/type (optional): no, leave it clean
+      return uniq(bag).slice(0, 12);
+    }
+
+    function parseSearchQuery(q){
+      const parts = String(q||"").trim().split(/\s+/).filter(Boolean);
+      const tags = [];
+      const rest = [];
+      parts.forEach(p => {
+        if(p.startsWith("#") && p.length > 2){
+          tags.push(p.slice(1).toLowerCase());
+        }else{
+          rest.push(p);
+        }
+      });
+      return { tags: uniq(tags), text: rest.join(" ").toLowerCase() };
+    }
+
+    /**********************
+     * CRYPTO (PIN)
+     **********************/
+    function b64FromBytes(bytes){
+      let bin=""; bytes.forEach(b=>bin+=String.fromCharCode(b));
+      return btoa(bin);
+    }
+    function bytesFromB64(b64){
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+      return out;
+    }
+    async function deriveKeyFromPin(pin, saltBytes, iter=150000){
+      const enc = new TextEncoder();
+      const baseKey = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]);
+      return crypto.subtle.deriveKey(
+        { name:"PBKDF2", salt: saltBytes, iterations: iter, hash:"SHA-256" },
+        baseKey,
+        { name:"AES-GCM", length: 256 },
+        false,
+        ["encrypt","decrypt"]
+      );
+    }
+    async function encryptText(plain, key){
+      const enc = new TextEncoder();
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const cipher = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, enc.encode(plain));
+      const c = new Uint8Array(cipher);
+      const payload = new Uint8Array(iv.length + c.length);
+      payload.set(iv,0); payload.set(c, iv.length);
+      return b64FromBytes(payload);
+    }
+    async function decryptText(payloadB64, key){
+      const payload = bytesFromB64(payloadB64);
+      const iv = payload.slice(0,12);
+      const data = payload.slice(12);
+      const plainBuf = await crypto.subtle.decrypt({name:"AES-GCM", iv}, key, data);
+      return new TextDecoder().decode(plainBuf);
+    }
+
+    function loadPinMeta(){
+      try{
+        const raw = localStorage.getItem(PIN_KEY);
+        pinMeta = raw ? JSON.parse(raw) : null;
+      }catch(e){
+        pinMeta = null;
+      }
+      updateLockUI();
+    }
+    function updateLockUI(){
+      const status = document.getElementById("pin-status");
+      const ustatus = document.getElementById("unlock-status");
+      if(status && ustatus){
+        if(!pinMeta){
+          status.textContent = "PIN: выключен";
+          ustatus.textContent = "Секреты не шифруются";
+          document.getElementById("btn-lock")?.classList.remove("ring-2","ring-amber-500/50");
+        }else{
+          status.textContent = "PIN: включен";
+          ustatus.textContent = isUnlocked ? "Разблокировано ✅" : "Заблокировано 🔒";
+          document.getElementById("btn-lock")?.classList.add("ring-2","ring-amber-500/50");
+        }
+      }
+      lucide.createIcons();
+    }
+
+    window.openLockModal = () => {
+      closeTemplatePopover();
+      loadPinMeta();
+      document.getElementById("lock-modal").classList.remove("hidden");
+      lucide.createIcons();
+      haptic(8);
+    }
+    window.closeLockModal = () => document.getElementById("lock-modal").classList.add("hidden");
+
+    window.setPin = async () => {
+      const a = document.getElementById("pin-new").value.trim();
+      const b = document.getElementById("pin-new2").value.trim();
+      if(a.length < 4){ toast("PIN слишком короткий. Минимум 4 символа.", "warn"); haptic([10,30,10]); return; }
+      if(a !== b){ toast("PIN не совпадает.", "warn"); haptic([10,30,10]); return; }
+
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iter = 150000;
+      const key  = await deriveKeyFromPin(a, salt, iter);
+      const checkEnc = await encryptText("OK_ILLUSIONIST", key);
+
+      pinMeta = { saltB64: b64FromBytes(salt), checkEnc, iter };
+      localStorage.setItem(PIN_KEY, JSON.stringify(pinMeta));
+
+      sessionKey = key;
+      isUnlocked = true;
+
+      document.getElementById("pin-new").value = "";
+      document.getElementById("pin-new2").value = "";
+      document.getElementById("pin-enter").value = "";
+
+      updateLockUI();
+      toast("PIN сохранён. Теперь секреты шифруются.", "ok");
+      haptic([10,20,10,20]);
+    }
+
+    window.unlockPin = async () => {
+      if(!pinMeta){ toast("PIN не установлен.", "warn"); return; }
+      const pin = document.getElementById("pin-enter").value.trim();
+      if(!pin){ toast("Введите PIN.", "warn"); return; }
+
+      try{
+        const salt = bytesFromB64(pinMeta.saltB64);
+        const key  = await deriveKeyFromPin(pin, salt, pinMeta.iter || 150000);
+        const chk  = await decryptText(pinMeta.checkEnc, key);
+        if(chk !== "OK_ILLUSIONIST") throw new Error("bad");
+        sessionKey = key;
+        isUnlocked = true;
+        updateLockUI();
+        toast("Разблокировано.", "ok");
+        haptic(12);
+      }catch(e){
+        toast("Неверный PIN.", "err");
+        haptic([40,40,40]);
+      }
+    }
+
+    window.clearPin = () => {
+      if(!safeConfirm("Отключить PIN? Новые секреты перестанут шифроваться.")) return;
+      localStorage.removeItem(PIN_KEY);
+      pinMeta = null;
+      sessionKey = null;
+      isUnlocked = false;
+      updateLockUI();
+      toast("PIN отключён.", "warn");
+      haptic([10,30,10]);
+    }
+
+    /**********************
+     * VIEW MODE
+     **********************/
+    function loadViewMode(){
+      const v = localStorage.getItem(PREF_VIEW);
+      viewMode = (v === "list" || v === "grid") ? v : "grid";
+      applyViewMode();
+    }
+    function applyViewMode(){
+      const grid = document.getElementById("notes-grid");
+      const btn  = document.getElementById("btn-view");
+      grid.classList.remove("notes-grid","notes-list");
+      grid.classList.add(viewMode === "list" ? "notes-list" : "notes-grid");
+
+      btn.innerHTML = viewMode === "list"
+        ? `<i data-lucide="list" class="w-5 h-5 text-slate-300"></i>`
+        : `<i data-lucide="layout-grid" class="w-5 h-5 text-slate-300"></i>`;
+      lucide.createIcons();
+    }
+    window.toggleViewMode = () => {
+      viewMode = viewMode === "grid" ? "list" : "grid";
+      localStorage.setItem(PREF_VIEW, viewMode);
+      applyViewMode();
+      window.renderNotes();
+      haptic(8);
+    }
+
+    /**********************
+     * NOTES STORAGE
+     **********************/
+    function loadNotes(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        notes = raw ? JSON.parse(raw) : [];
+        if(!Array.isArray(notes)) notes = [];
+      }catch(e){
+        notes = [];
+      }
+      // normalize tags & pinned
+      notes = notes.map(n => ({
+        pinned: !!n.pinned,
+        tags: Array.isArray(n.tags) ? n.tags : computeTagsFallback(n),
+        ...n
+      }));
+      window.renderNotes();
+    }
+    function saveNotes(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+    }
+
+    function computeTagsFallback(note){
+      // best-effort for old notes
+      try{
+        const type = note.type;
+        const title = note.title || "";
+        let content = note.content || {};
+        if(type === "secret" && note.content?.enc){
+          // can't extract
+          return [];
+        }
+        if(type === "secret" && note.content?.text){
+          content = { text: note.content.text };
+        }
+        return computeTagsForDraft(type, title, content);
+      }catch(e){ return []; }
+    }
+
+    /**********************
+     * SEARCHABLE TEXT
+     **********************/
+    function searchableText(note){
+      const title = String(note.title || "");
+      const type  = note.type;
+      let parts = [title];
+
+      if(type === "idea") parts.push(String(note.content?.text || ""));
+      else if(type === "script"){
+        parts.push(String(note.content?.speech || ""));
+        parts.push(String(note.content?.action || ""));
+      }
+      else if(type === "checklist"){
+        const items = note.content?.items || [];
+        parts.push(items.map(i=>i.text).join(" "));
+      }
+      else if(type === "secret"){
+        if(note.content?.text) parts.push(String(note.content.text));
+      }
+      // include tags too (so text search finds them even without #)
+      if(Array.isArray(note.tags) && note.tags.length) parts.push(note.tags.join(" "));
+      return parts.join(" ").toLowerCase();
+    }
+
+    /**********************
+     * RENDER
+     **********************/
+    window.renderNotes = () => {
+      closeMiniChecklist();
+      const grid = document.getElementById("notes-grid");
+      const { tags: qTags, text: qText } = parseSearchQuery(document.getElementById("search-input").value);
+      const sort = document.getElementById("sort-select").value;
+
+      grid.innerHTML = "";
+
+      let filtered = notes.filter(n => {
+        if(currentFilter !== "all" && n.type !== currentFilter) return false;
+
+        // tag filter (AND)
+        if(qTags.length){
+          const nt = Array.isArray(n.tags) ? n.tags : [];
+          for(const t of qTags){
+            if(!nt.includes(t)) return false;
+          }
+        }
+
+        // text filter
+        if(qText){
+          if(!searchableText(n).includes(qText)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a,b) => {
+        const au = new Date(a.updated || a.created || 0).getTime();
+        const bu = new Date(b.updated || b.created || 0).getTime();
+        const at = String(a.title||"").toLowerCase();
+        const bt = String(b.title||"").toLowerCase();
+
+        if(sort === "pinned_then_updated_desc"){
+          if(!!a.pinned !== !!b.pinned) return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+          return bu - au;
+        }
+        if(sort === "updated_desc") return bu - au;
+        if(sort === "updated_asc")  return au - bu;
+        if(sort === "title_asc")    return at.localeCompare(bt, "ru");
+        if(sort === "title_desc")   return bt.localeCompare(at, "ru");
+        if(sort === "type")         return String(a.type||"").localeCompare(String(b.type||""), "ru");
+        return 0;
+      });
+
+      if(filtered.length === 0){
+        document.getElementById("empty-state").classList.remove("hidden");
+      }else{
+        document.getElementById("empty-state").classList.add("hidden");
+        const frag = document.createDocumentFragment();
+        filtered.forEach(note => frag.appendChild(createNoteCard(note)));
+        grid.appendChild(frag);
+      }
+
+      lucide.createIcons();
+    }
+
+    function renderTagsChips(note){
+      const tags = Array.isArray(note.tags) ? note.tags : [];
+      if(!tags.length) return "";
+      const shown = tags.slice(0, 3);
+      const more = tags.length > 3 ? tags.length - 3 : 0;
+
+      const chips = shown.map(t => `
+        <span class="tagchip" onclick="event.stopPropagation(); window.searchTag('${t}')">
+          <i data-lucide="hash" class="w-3 h-3 text-amber-300"></i>${escapeHtml(t)}
+        </span>
+      `).join(" ");
+
+      return `
+        <div class="mt-2 flex flex-wrap gap-2">
+          ${chips}
+          ${more ? `<span class="tagchip" onclick="event.stopPropagation(); window.searchTag('${tags[3]}')"><i data-lucide="plus" class="w-3 h-3 text-slate-300"></i>+${more}</span>` : ``}
+        </div>
+      `;
+    }
+
+    function createNoteCard(note){
+      const el = document.createElement("div");
+      el.className = "note-card glass rounded-xl p-4 relative group hover:border-amber-500/30 transition-all cursor-pointer";
+      el.onclick = () => window.editNote(note.id);
+
+      const icon = CAT_ICONS[note.category] || "sparkles";
+      const colorClass = CAT_COLORS[note.category] || "text-slate-400";
+
+      // card top actions
+      const pinnedIcon = note.pinned ? "star" : "star-off";
+
+      let contentHTML = "";
+      let footerMeta = "";
+
+      if(note.type === "idea"){
+        const text = escapeHtml(note.content?.text || "");
+        contentHTML = viewMode === "list"
+          ? `<p class="text-slate-300 text-sm line-clamp-2 leading-relaxed">${text}</p>`
+          : `<p class="text-slate-300 text-sm line-clamp-4 leading-relaxed">${text}</p>`;
+      }
+      else if(note.type === "script"){
+        const speech = escapeHtml(note.content?.speech || "…");
+        const action = escapeHtml(note.content?.action || "…");
+        contentHTML = `
+          <div class="flex gap-2 text-xs mb-1">
+            <div class="flex-1 pl-2 border-l-2 border-amber-500/50">
+              <span class="text-[9px] uppercase text-slate-500 font-bold block">Паттер</span>
+              <p class="text-slate-300 line-clamp-${viewMode==="list" ? "2" : "3"}">${speech}</p>
+            </div>
+            <div class="flex-1 pl-2 border-l-2 border-white/10">
+              <span class="text-[9px] uppercase text-slate-500 font-bold block">Действие</span>
+              <p class="text-slate-400 italic line-clamp-${viewMode==="list" ? "2" : "3"}">${action}</p>
+            </div>
+          </div>
+        `;
+      }
+      else if(note.type === "checklist"){
+        const items = note.content?.items || [];
+        const done = items.filter(i=>i.checked).length;
+        const pct = items.length ? (done/items.length)*100 : 0;
+
+        const previewCount = viewMode === "list" ? 2 : 3;
+        const previewList = items.slice(0, previewCount).map(i => `
+          <li class="flex items-center gap-2 text-xs ${i.checked ? 'text-slate-500 line-through' : 'text-slate-300'}">
+            <i data-lucide="${i.checked ? 'check-circle-2' : 'circle'}" class="w-3 h-3 ${i.checked ? 'text-emerald-500' : 'text-slate-600'}"></i>
+            ${escapeHtml(i.text)}
+          </li>
+        `).join("");
+
+        contentHTML = `
+          <div class="mb-2">
+            <div class="w-full bg-white/5 h-1 rounded-full overflow-hidden mb-2">
+              <div class="bg-emerald-500 h-full" style="width:${pct}%"></div>
+            </div>
+            <ul class="space-y-1">${previewList || `<li class="text-xs text-slate-500">Пусто…</li>`}</ul>
+            <div class="mt-2 flex items-center justify-between gap-2">
+              <div class="text-[10px] text-slate-500 font-bold uppercase tracking-wider">${done}/${items.length}</div>
+              <button class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10"
+                      onclick="event.stopPropagation(); window.toggleMiniChecklist(${note.id})">
+                <i data-lucide="list-checks" class="w-3 h-3 inline mr-1"></i>Быстро
+              </button>
+            </div>
+          </div>
+
+          <div id="mini-${note.id}" class="mini-pop">
+            <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-300">Чек-лист</div>
+              <button onclick="event.stopPropagation(); window.toggleMiniChecklist(${note.id}, true)" class="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10">
+                <i data-lucide="x" class="w-4 h-4 text-slate-300"></i>
+              </button>
+            </div>
+            <div class="p-3 max-h-[210px] overflow-y-auto">
+              ${(items.length ? items.map((it, idx) => `
+                <button class="w-full text-left flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-white/5 transition"
+                        onclick="event.stopPropagation(); window.quickToggleChecklistItem(${note.id}, ${idx})">
+                  <i data-lucide="${it.checked ? 'check-square' : 'square'}" class="w-4 h-4 ${it.checked ? 'text-emerald-500' : 'text-slate-500'}"></i>
+                  <span class="text-sm ${it.checked ? 'text-slate-500 line-through' : 'text-slate-200'}">${escapeHtml(it.text)}</span>
+                </button>
+              `).join("") : `<div class="text-xs text-slate-500 px-2 py-2">Пусто…</div>`)}
+            </div>
+            <div class="px-3 py-3 border-t border-white/10 flex gap-2">
+              <button class="flex-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10"
+                      onclick="event.stopPropagation(); window.copyNote(${note.id})">
+                <i data-lucide="copy" class="w-3 h-3 inline mr-1"></i>Copy
+              </button>
+              <button class="flex-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10"
+                      onclick="event.stopPropagation(); window.duplicateNote(${note.id})">
+                <i data-lucide="copy-plus" class="w-3 h-3 inline mr-1"></i>Duplicate
+              </button>
+            </div>
+          </div>
+        `;
+      }
+      else if(note.type === "secret"){
+        const isEncrypted = !!note.content?.enc;
+        const locked = !!pinMeta && !isUnlocked;
+        contentHTML = `
+          <div class="rounded-lg bg-black/20 p-3 border border-white/10">
+            <div class="text-[10px] uppercase tracking-widest font-bold text-red-300 flex items-center gap-2">
+              <i data-lucide="eye-off" class="w-4 h-4"></i>
+              ${isEncrypted ? "Зашифровано" : "Без PIN (небезопасно)"}
+            </div>
+            <div class="mt-2 text-xs text-slate-400">
+              ${isEncrypted ? (locked ? "Разблокируй PIN, чтобы увидеть." : "Можно показать/копировать.") : "Лучше включить PIN."}
+            </div>
+            <div class="mt-3 flex gap-2 flex-wrap">
+              <button class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10"
+                      onclick="event.stopPropagation(); window.quickRevealSecret(${note.id})">
+                <i data-lucide="eye" class="w-3 h-3 inline mr-1"></i>Показать
+              </button>
+              <button class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10"
+                      onclick="event.stopPropagation(); window.copyNote(${note.id})">
+                <i data-lucide="copy" class="w-3 h-3 inline mr-1"></i>Copy
+              </button>
+              <button class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold uppercase text-slate-300 hover:bg-white/10"
+                      onclick="event.stopPropagation(); window.openLockModal()">
+                <i data-lucide="shield" class="w-3 h-3 inline mr-1"></i>PIN
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      if(note.duration > 0){
+        const mins = Math.floor(note.duration/60).toString().padStart(2,"0");
+        const secs = (note.duration%60).toString().padStart(2,"0");
+        footerMeta += `<span class="flex items-center gap-1 text-[10px] text-amber-500 font-mono bg-amber-500/10 px-1.5 py-0.5 rounded"><i data-lucide="timer" class="w-3 h-3"></i>${mins}:${secs}</span>`;
+      }
+
+      const tagsHTML = renderTagsChips(note);
+
+      el.innerHTML = `
+        <div class="flex justify-between items-start mb-2 gap-2">
+          <div class="min-w-0 flex-1">
+            <h3 class="font-display font-bold text-base text-white leading-tight flex-1 truncate">${escapeHtml(note.title || "Без названия")}</h3>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <i data-lucide="${icon}" class="w-4 h-4 ${colorClass}"></i>
+
+            <div class="card-actions">
+              <button class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition"
+                      title="Pin"
+                      onclick="event.stopPropagation(); window.togglePin(${note.id})">
+                <i data-lucide="${pinnedIcon}" class="w-4 h-4 ${note.pinned ? 'text-amber-300' : 'text-slate-300'}"></i>
+              </button>
+              <button class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition"
+                      title="Copy"
+                      onclick="event.stopPropagation(); window.copyNote(${note.id})">
+                <i data-lucide="copy" class="w-4 h-4 text-slate-300"></i>
+              </button>
+              <button class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition"
+                      title="Duplicate"
+                      onclick="event.stopPropagation(); window.duplicateNote(${note.id})">
+                <i data-lucide="copy-plus" class="w-4 h-4 text-slate-300"></i>
+              </button>
+              <button class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition"
+                      title="Delete"
+                      onclick="event.stopPropagation(); window.deleteNoteQuick(${note.id})">
+                <i data-lucide="trash-2" class="w-4 h-4 text-red-300"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        ${contentHTML}
+        ${tagsHTML}
+
+        <div class="flex items-center justify-between mt-3 pt-3 border-t border-white/5">
+          <div class="flex gap-2">${footerMeta}</div>
+          <span class="text-[10px] text-slate-500 uppercase font-bold tracking-wider">${TYPE_LABEL[note.type] || "Заметка"}</span>
+        </div>
+      `;
+
+      return el;
+    }
+
+    /**********************
+     * Quick actions
+     **********************/
+    window.searchTag = (tag) => {
+      const input = document.getElementById("search-input");
+      const current = input.value.trim();
+      const t = "#" + tag.toLowerCase();
+      // if tag already present, keep; else add
+      const parts = current.split(/\s+/).filter(Boolean);
+      if(!parts.includes(t)) parts.unshift(t);
+      input.value = parts.join(" ");
+      window.renderNotes();
+      toast(`Фильтр: ${t}`, "ok", 1600);
+      haptic(8);
+    }
+
+    window.togglePin = (id) => {
+      notes = notes.map(n => n.id === id ? { ...n, pinned: !n.pinned, updated: new Date().toISOString() } : n);
+      saveNotes();
+      window.renderNotes();
+      haptic(8);
+    }
+
+    window.deleteNoteQuick = (id) => {
+      if(!safeConfirm("Удалить заметку?")) return;
+      notes = notes.filter(n => n.id !== id);
+      saveNotes();
+      window.renderNotes();
+      toast("Удалено.", "ok");
+      haptic([10,20,10]);
+    }
+
+    window.duplicateNote = (id) => {
+      const src = notes.find(n => n.id === id);
+      if(!src) return;
+      const now = new Date().toISOString();
+      const copy = JSON.parse(JSON.stringify(src));
+      copy.id = Date.now();
+      copy.created = now;
+      copy.updated = now;
+      copy.pinned = false;
+      copy.title = (src.title || "Без названия") + " (копия)";
+      // tags remain
+      notes.unshift(copy);
+      saveNotes();
+      window.renderNotes();
+      toast("Дубликат создан.", "ok");
+      haptic(10);
+    }
+
+    window.copyNote = async (id) => {
+      const note = notes.find(n => n.id === id);
+      if(!note) return;
+
+      loadPinMeta();
+
+      let text = `🪄 ${note.title || "Без названия"}\nТип: ${TYPE_LABEL[note.type] || note.type}\n`;
+      if(note.tags?.length) text += `Теги: ${note.tags.map(t => "#"+t).join(" ")}\n`;
+      text += "\n";
+
+      if(note.type === "idea"){
+        text += (note.content?.text || "");
+      }else if(note.type === "script"){
+        text += `Паттер:\n${note.content?.speech || ""}\n\nДействия:\n${note.content?.action || ""}`;
+      }else if(note.type === "checklist"){
+        const items = note.content?.items || [];
+        text += items.map(i => `${i.checked ? "[x]" : "[ ]"} ${i.text}`).join("\n");
+      }else if(note.type === "secret"){
+        if(note.content?.enc){
+          if(!pinMeta || !isUnlocked || !sessionKey){
+            toast("Секрет зашифрован. Разблокируй PIN для копирования.", "warn");
+            haptic([10,30,10]);
+            return;
+          }
+          try{
+            const plain = await decryptText(note.content.enc, sessionKey);
+            text += plain;
+          }catch(e){
+            toast("Не удалось расшифровать. Проверь PIN.", "err");
+            haptic([40,40,40]);
+            return;
+          }
+        }else{
+          text += (note.content?.text || "");
+        }
+      }
+
+      await copyToClipboard(text);
+    }
+
+    window.toggleMiniChecklist = (id, forceClose=false) => {
+      // close previously open
+      if(openMiniId && openMiniId !== id){
+        const prev = document.getElementById(`mini-${openMiniId}`);
+        prev?.classList.remove("show");
+      }
+
+      const el = document.getElementById(`mini-${id}`);
+      if(!el) return;
+
+      if(forceClose){
+        el.classList.remove("show");
+        openMiniId = null;
+        return;
+      }
+
+      const willOpen = !el.classList.contains("show");
+      el.classList.toggle("show", willOpen);
+      openMiniId = willOpen ? id : null;
+      lucide.createIcons();
+      haptic(6);
+    }
+
+    function closeMiniChecklist(){
+      if(!openMiniId) return;
+      document.getElementById(`mini-${openMiniId}`)?.classList.remove("show");
+      openMiniId = null;
+    }
+
+    document.addEventListener("click", (e) => {
+      // close mini when click outside any mini pop
+      if(!openMiniId) return;
+      const mini = document.getElementById(`mini-${openMiniId}`);
+      if(!mini) { openMiniId = null; return; }
+      if(mini.contains(e.target)) return;
+      // if clicked on button that opens it, let it handle
+      if(String(e.target?.outerHTML || "").includes("toggleMiniChecklist")) return;
+      mini.classList.remove("show");
+      openMiniId = null;
+    });
+
+    window.quickToggleChecklistItem = (noteId, idx) => {
+      const note = notes.find(n => n.id === noteId);
+      if(!note || note.type !== "checklist") return;
+      const items = note.content?.items || [];
+      if(!items[idx]) return;
+      items[idx].checked = !items[idx].checked;
+      note.updated = new Date().toISOString();
+      // tags might change if item text has tags (rare) – keep current
+      saveNotes();
+      window.renderNotes();
+      // reopen popover after rerender
+      setTimeout(() => {
+        window.toggleMiniChecklist(noteId);
+        window.toggleMiniChecklist(noteId);
+      }, 0);
+      haptic(6);
+    }
+
+    /**********************
+     * FILTERS
+     **********************/
+    window.setFilter = (type) => {
+      currentFilter = type;
+      document.querySelectorAll(".filter-btn").forEach(btn => {
+        if(btn.dataset.type === type){
+          btn.classList.add("border-amber-500","bg-amber-500/10","text-amber-400");
+          btn.classList.remove("border-white/5","bg-white/5","text-slate-400");
+        }else{
+          btn.classList.remove("border-amber-500","bg-amber-500/10","text-amber-400");
+          btn.classList.add("border-white/5","bg-white/5","text-slate-400");
+        }
+      });
+      window.renderNotes();
+      haptic(8);
+    }
+
+    /**********************
+     * EDITOR / MODAL
+     **********************/
+    window.openModal = () => {
+      resetEditor();
+      document.getElementById("editor-modal").classList.remove("hidden");
+      checkDraftBanner();
+      lucide.createIcons();
+      haptic(8);
+    }
+    window.closeModal = () => {
+      stopTimer();
+      document.getElementById("editor-modal").classList.add("hidden");
+    }
+
+    function resetEditor(){
+      editingId = null;
+      document.getElementById("btn-delete").classList.add("hidden");
+      document.getElementById("inp-title").value = "";
+      document.getElementById("inp-idea").value = "";
+      document.getElementById("inp-script-speech").value = "";
+      document.getElementById("inp-script-action").value = "";
+      document.getElementById("inp-secret").value = "";
+      tempChecklist = [];
+      renderChecklist();
+
+      timerSeconds = 0;
+      updateTimerDisplay();
+      stopTimer();
+
+      window.setEditorType("idea");
+      window.setCategory("cards");
+    }
+
+    window.setEditorType = (type) => {
+      editorType = type;
+
+      document.querySelectorAll(".type-sel").forEach(btn => {
+        btn.classList.remove("border-amber-500","bg-amber-500/20","text-amber-400");
+        btn.classList.add("border-white/10","bg-white/5","text-slate-400");
+      });
+      const active = document.getElementById(`type-btn-${type}`);
+      active.classList.add("border-amber-500","bg-amber-500/20","text-amber-400");
+      active.classList.remove("border-white/10","bg-white/5","text-slate-400");
+
+      document.querySelectorAll(".editor-area").forEach(el => el.classList.add("hidden"));
+      const area = document.getElementById(`area-${type}`);
+      area.classList.remove("hidden");
+      if(type === "script") area.classList.add("flex");
+
+      buildTemplatePopover();
+      scheduleDraftSave();
+      haptic(6);
+    }
+
+    window.setCategory = (cat) => {
+      editorCategory = cat;
+      document.querySelectorAll('.cat-btn').forEach(btn => {
+        btn.classList.remove('border-amber-500','text-amber-400','bg-amber-500/10','border-purple-500','text-purple-400','bg-purple-500/10','border-yellow-500','text-yellow-400','bg-yellow-500/10','border-emerald-500','text-emerald-400','bg-emerald-500/10','border-blue-500','text-blue-400','bg-blue-500/10');
+        btn.classList.add('bg-white/5','border-white/5','text-slate-400');
+      });
+
+      const active = document.getElementById(`cat-${cat}`);
+      const map = {
+        cards: ['border-purple-500','text-purple-400','bg-purple-500/10'],
+        coins: ['border-yellow-500','text-yellow-400','bg-yellow-500/10'],
+        mental:['border-emerald-500','text-emerald-400','bg-emerald-500/10'],
+        stage: ['border-amber-500','text-amber-400','bg-amber-500/10'],
+        tech:  ['border-blue-500','text-blue-400','bg-blue-500/10']
+      };
+      if(map[cat]){
+        active.classList.remove('bg-white/5','border-white/5','text-slate-400');
+        active.classList.add(...map[cat]);
+      }
+
+      scheduleDraftSave();
+      haptic(6);
+    }
+
+    /**********************
+     * DRAFT
+     **********************/
+    function checkDraftBanner(){
+      const raw = localStorage.getItem(DRAFT_KEY);
+      const banner = document.getElementById("draft-banner");
+      if(!banner) return;
+      if(raw && !editingId) banner.classList.remove("hidden");
+      else banner.classList.add("hidden");
+      lucide.createIcons();
+    }
+
+    function scheduleDraftSave(){
+      clearTimeout(draftDebounce);
+      draftDebounce = setTimeout(async () => {
+        if(editingId) return;
+
+        const title = document.getElementById("inp-title").value || "";
+        let content = {};
+
+        if(editorType === "idea") content.text = document.getElementById("inp-idea").value || "";
+        else if(editorType === "script"){
+          content.speech = document.getElementById("inp-script-speech").value || "";
+          content.action = document.getElementById("inp-script-action").value || "";
+        }
+        else if(editorType === "checklist"){
+          content.items = tempChecklist || [];
+        }
+        else if(editorType === "secret"){
+          loadPinMeta();
+          if(pinMeta && (!isUnlocked || !sessionKey)) return;
+          content.text = document.getElementById("inp-secret").value || "";
+        }
+
+        const draft = {
+          title,
+          type: editorType,
+          category: editorCategory,
+          content,
+          duration: timerSeconds,
+          updated: new Date().toISOString()
+        };
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+        checkDraftBanner();
+      }, 650);
+    }
+
+    window.restoreDraft = () => {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if(!raw) return;
+      try{
+        const d = JSON.parse(raw);
+
+        document.getElementById("inp-title").value = d.title || "";
+        window.setEditorType(d.type || "idea");
+        window.setCategory(d.category || "cards");
+
+        timerSeconds = d.duration || 0;
+        updateTimerDisplay();
+
+        if(d.type === "idea") document.getElementById("inp-idea").value = d.content?.text || "";
+        if(d.type === "script"){
+          document.getElementById("inp-script-speech").value = d.content?.speech || "";
+          document.getElementById("inp-script-action").value = d.content?.action || "";
+        }
+        if(d.type === "secret") document.getElementById("inp-secret").value = d.content?.text || "";
+        if(d.type === "checklist"){
+          tempChecklist = Array.isArray(d.content?.items) ? d.content.items : [];
+          renderChecklist();
+        }
+
+        localStorage.removeItem(DRAFT_KEY);
+        checkDraftBanner();
+        toast("Черновик восстановлен.", "ok");
+        haptic(10);
+      }catch(e){
+        localStorage.removeItem(DRAFT_KEY);
+        checkDraftBanner();
+      }
+    }
+
+    window.discardDraft = () => {
+      localStorage.removeItem(DRAFT_KEY);
+      checkDraftBanner();
+      toast("Черновик удалён.", "warn");
+      haptic(8);
+    }
+
+    document.addEventListener("input", () => {
+      const modal = document.getElementById("editor-modal");
+      if(!modal || modal.classList.contains("hidden")) return;
+      scheduleDraftSave();
+    });
+
+    /**********************
+     * CHECKLIST (editor)
+     **********************/
+    window.addCheckItem = () => {
+      const inp = document.getElementById("inp-check-item");
+      const val = inp.value.trim();
+      if(!val) return;
+      tempChecklist.push({ text: val, checked: false });
+      inp.value = "";
+      renderChecklist();
+      scheduleDraftSave();
+      haptic(8);
+    }
+    window.toggleCheckItem = (idx) => {
+      tempChecklist[idx].checked = !tempChecklist[idx].checked;
+      renderChecklist();
+      scheduleDraftSave();
+      haptic(6);
+    }
+    window.removeCheckItem = (idx) => {
+      tempChecklist.splice(idx, 1);
+      renderChecklist();
+      scheduleDraftSave();
+      haptic(6);
+    }
+    function renderChecklist(){
+      const ul = document.getElementById("checklist-container");
+      if(!ul) return;
+      ul.innerHTML = "";
+      tempChecklist.forEach((item, idx) => {
+        const li = document.createElement("li");
+        li.className = "flex items-center justify-between bg-white/5 p-2 rounded-lg border border-white/5";
+        li.innerHTML = `
+          <button onclick="toggleCheckItem(${idx})" class="flex items-center gap-3 flex-1 text-left">
+            <i data-lucide="${item.checked ? 'check-square' : 'square'}" class="w-4 h-4 ${item.checked ? 'text-emerald-500' : 'text-slate-500'}"></i>
+            <span class="text-sm ${item.checked ? 'text-slate-500 line-through' : 'text-slate-200'}">${escapeHtml(item.text)}</span>
+          </button>
+          <button onclick="removeCheckItem(${idx})" class="text-slate-600 hover:text-red-400" title="Удалить">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        `;
+        ul.appendChild(li);
+      });
+      lucide.createIcons();
+    }
+
+    /**********************
+     * TIMER
+     **********************/
+    window.toggleTimer = () => {
+      if(isTimerRunning) stopTimer();
+      else startTimer();
+      haptic(8);
+    }
+    function startTimer(){
+      isTimerRunning = true;
+      const btn = document.getElementById("timer-btn");
+      btn.textContent = "Стоп";
+      btn.classList.add("text-red-400");
+      timerInterval = setInterval(() => {
+        timerSeconds++;
+        updateTimerDisplay();
+        scheduleDraftSave();
+      }, 1000);
+    }
+    function stopTimer(){
+      isTimerRunning = false;
+      clearInterval(timerInterval);
+      const btn = document.getElementById("timer-btn");
+      if(btn){
+        btn.textContent = "Старт";
+        btn.classList.remove("text-red-400");
+      }
+    }
+    function updateTimerDisplay(){
+      const m = Math.floor(timerSeconds/60).toString().padStart(2,"0");
+      const s = (timerSeconds%60).toString().padStart(2,"0");
+      document.getElementById("timer-display").textContent = `${m}:${s}`;
+    }
+
+    /**********************
+     * TELEPROMPTER
+     **********************/
+    window.startTeleprompter = () => {
+      const text = document.getElementById("inp-script-speech").value;
+      if(!text){ toast("Сначала введи текст речи.", "warn"); haptic([10,30,10]); return; }
+
+      const contentEl = document.getElementById("prompter-content");
+      contentEl.innerText = text;
+
+      document.getElementById("prompter-speed").value = 2;
+      document.getElementById("prompter-font").value = 40;
+      window.updatePrompterFont();
+
+      document.getElementById("teleprompter").classList.remove("hidden");
+      document.getElementById("teleprompter").classList.add("flex");
+
+      const area = document.getElementById("prompter-scroll-area");
+      area.scrollTop = 0;
+
+      prompterPlaying = true;
+      prompterLastTs = 0;
+      updatePrompterButton();
+      prompterLoop(0);
+
+      haptic(10);
+    }
+    window.stopTeleprompter = () => {
+      prompterPlaying = false;
+      cancelAnimationFrame(prompterRAF);
+      document.getElementById("teleprompter").classList.add("hidden");
+      document.getElementById("teleprompter").classList.remove("flex");
+      haptic(8);
+    }
+    window.togglePrompterPlay = () => {
+      prompterPlaying = !prompterPlaying;
+      updatePrompterButton();
+      if(prompterPlaying){
+        prompterLastTs = 0;
+        prompterLoop(0);
+      }
+      haptic(6);
+    }
+    function updatePrompterButton(){
+      const btn = document.getElementById("prompter-play-btn");
+      btn.innerHTML = prompterPlaying
+        ? `<i data-lucide="pause" class="w-6 h-6 fill-current"></i>`
+        : `<i data-lucide="play" class="w-6 h-6 fill-current ml-1"></i>`;
+      lucide.createIcons();
+    }
+    window.togglePrompterMirror = () => {
+      isMirrored = !isMirrored;
+      const el = document.getElementById("prompter-content");
+      if(isMirrored) el.classList.add("prompter-mirror");
+      else el.classList.remove("prompter-mirror");
+      haptic(6);
+    }
+    window.updatePrompterFont = () => {
+      const size = document.getElementById("prompter-font").value;
+      document.getElementById("prompter-content").style.fontSize = size + "px";
+    }
+    function prompterLoop(ts){
+      if(!prompterPlaying) return;
+
+      const area = document.getElementById("prompter-scroll-area");
+      const speed = parseFloat(document.getElementById("prompter-speed").value);
+
+      if(!prompterLastTs) prompterLastTs = ts;
+      const dt = Math.min(48, ts - prompterLastTs);
+      prompterLastTs = ts;
+
+      if(speed > 0){
+        const pxPerSec = speed * 40;
+        area.scrollTop += (pxPerSec * dt) / 1000;
+      }
+
+      if(area.scrollTop < (area.scrollHeight - area.clientHeight - 1)){
+        prompterRAF = requestAnimationFrame(prompterLoop);
+      }else{
+        prompterPlaying = false;
+        updatePrompterButton();
+        toast("Конец текста.", "ok");
+        haptic(10);
+      }
+    }
+    document.addEventListener("visibilitychange", () => {
+      if(document.hidden && prompterPlaying){
+        prompterPlaying = false;
+        updatePrompterButton();
+      }
+    });
+
+    /**********************
+     * SECRETS: quick reveal
+     **********************/
+    window.quickRevealSecret = async (id) => {
+      const note = notes.find(n => n.id === id);
+      if (!note) return;
+
+      loadPinMeta();
+
+      if(note.content?.enc){
+        if(!pinMeta || !isUnlocked || !sessionKey){
+          toast("Нужно разблокировать PIN (щит сверху).", "warn");
+          haptic([10,30,10]);
+          return;
+        }
+        try{
+          const text = await decryptText(note.content.enc, sessionKey);
+          toast(`<span class="font-bold">Секрет:</span> ${escapeHtml(text)}`, "ok", 4500);
+          haptic(10);
+        }catch(e){
+          toast("Не удалось расшифровать. Проверь PIN.", "err");
+          haptic([40,40,40]);
+        }
+      }else{
+        const text = note.content?.text || "";
+        toast(`<span class="font-bold">Секрет:</span> ${escapeHtml(text)}`, "ok", 4500);
+        haptic(10);
+      }
+    }
+
+    /**********************
+     * CRUD
+     **********************/
+    window.saveNote = async () => {
+      const title = document.getElementById("inp-title").value.trim() || "Без названия";
+      const now = new Date().toISOString();
+
+      let content = {};
+      if(editorType === "idea"){
+        content.text = document.getElementById("inp-idea").value || "";
+      }
+      else if(editorType === "script"){
+        content.speech = document.getElementById("inp-script-speech").value || "";
+        content.action = document.getElementById("inp-script-action").value || "";
+      }
+      else if(editorType === "checklist"){
+        content.items = tempChecklist;
+      }
+      else if(editorType === "secret"){
+        const secretText = document.getElementById("inp-secret").value || "";
+        loadPinMeta();
+        if(pinMeta){
+          if(!isUnlocked || !sessionKey){
+            toast("PIN включён. Сначала разблокируй, чтобы сохранить секрет зашифрованно.", "warn");
+            haptic([10,30,10]);
+            return;
+          }
+          content.enc = await encryptText(secretText, sessionKey);
+          // NOTE: tags can be computed from plaintext before encrypt:
+          content._plain_for_tags = secretText; // temporary, will delete below
+        }else{
+          content.text = secretText;
+        }
+      }
+
+      // compute tags
+      let tagContentForCompute = content;
+      if(editorType === "secret" && content._plain_for_tags){
+        tagContentForCompute = { text: content._plain_for_tags };
+      }
+      const tags = computeTagsForDraft(editorType, title, tagContentForCompute);
+
+      // remove temp
+      if(content._plain_for_tags) delete content._plain_for_tags;
+
+      const noteData = {
+        title,
+        type: editorType,
+        category: editorCategory,
+        content,
+        duration: timerSeconds,
+        updated: now,
+        tags
+      };
+
+      if (editingId) {
+        notes = notes.map(n => n.id === editingId ? { ...n, ...noteData } : n);
+      } else {
+        notes.unshift({ id: Date.now(), created: now, pinned:false, ...noteData });
+      }
+
+      saveNotes();
+      localStorage.removeItem(DRAFT_KEY);
+      window.renderNotes();
+      window.closeModal();
+
+      toast("Сохранено.", "ok");
+      haptic([8,12,8]);
+    }
+
+    window.editNote = async (id) => {
+      const note = notes.find(n => n.id === id);
+      if(!note) return;
+
+      editingId = id;
+      document.getElementById("btn-delete").classList.remove("hidden");
+      document.getElementById("editor-modal").classList.remove("hidden");
+
+      document.getElementById("inp-title").value = note.title || "";
+      window.setEditorType(note.type);
+      window.setCategory(note.category || "cards");
+
+      if(note.type === "idea") document.getElementById("inp-idea").value = note.content?.text || "";
+      if(note.type === "script"){
+        document.getElementById("inp-script-speech").value = note.content?.speech || "";
+        document.getElementById("inp-script-action").value = note.content?.action || "";
+      }
+      if(note.type === "checklist"){
+        tempChecklist = JSON.parse(JSON.stringify(note.content?.items || []));
+        renderChecklist();
+      }
+      if(note.type === "secret"){
+        loadPinMeta();
+        if(note.content?.enc){
+          if(!pinMeta || !isUnlocked || !sessionKey){
+            toast("Секрет зашифрован. Разблокируй PIN, чтобы редактировать.", "warn");
+            document.getElementById("inp-secret").value = "";
+          }else{
+            try{
+              const text = await decryptText(note.content.enc, sessionKey);
+              document.getElementById("inp-secret").value = text;
+            }catch(e){
+              toast("Не удалось расшифровать. Проверь PIN.", "err");
+              document.getElementById("inp-secret").value = "";
+            }
+          }
+        }else{
+          document.getElementById("inp-secret").value = note.content?.text || "";
+        }
+      }
+
+      timerSeconds = note.duration || 0;
+      updateTimerDisplay();
+      stopTimer();
+
+      checkDraftBanner();
+      lucide.createIcons();
+      haptic(8);
+    }
+
+    window.deleteNote = () => {
+      if(!safeConfirm("Удалить запись из Гримуара?")) return;
+      notes = notes.filter(n => n.id !== editingId);
+      saveNotes();
+      localStorage.removeItem(DRAFT_KEY);
+      window.renderNotes();
+      window.closeModal();
+      toast("Удалено.", "ok");
+      haptic([10,20,10]);
+    }
+
+    /**********************
+     * EXPORT / IMPORT
+     **********************/
+    window.exportData = () => {
+      const payload = {
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        pinEnabled: !!pinMeta,
+        notes
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `illusionist-grimoire-${new Date().toISOString().slice(0,10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast("Экспорт готов.", "ok");
+      haptic(10);
+    }
+
+    window.importData = async (event) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if(!file) return;
+      try{
+        const text = await file.text();
+        const data = JSON.parse(text);
+        const incoming = Array.isArray(data?.notes) ? data.notes : Array.isArray(data) ? data : null;
+        if(!incoming){ toast("Импорт: файл не похож на экспорт Grimoire.", "err"); haptic([40,40,40]); return; }
+
+        const normalized = incoming.map(n => {
+          const type = ["idea","script","secret","checklist"].includes(n.type) ? n.type : "idea";
+          const title = String(n.title || "Без названия");
+          const content = (n && typeof n.content === "object") ? n.content : {};
+          const tags = Array.isArray(n.tags) ? n.tags : computeTagsFallback({type, title, content});
+          return {
+            id: Number(n.id) || Date.now() + Math.floor(Math.random()*9999),
+            created: n.created || n.updated || new Date().toISOString(),
+            updated: n.updated || new Date().toISOString(),
+            pinned: !!n.pinned,
+            title,
+            type,
+            category: ["cards","coins","mental","stage","tech","general"].includes(n.category) ? n.category : "cards",
+            duration: Number(n.duration) || 0,
+            content,
+            tags
+          };
+        });
+
+        const map = new Map(notes.map(n => [n.id, n]));
+        normalized.forEach(n => {
+          const prev = map.get(n.id);
+          if(!prev) map.set(n.id, n);
+          else{
+            const pu = new Date(prev.updated||0).getTime();
+            const nu = new Date(n.updated||0).getTime();
+            map.set(n.id, nu >= pu ? n : prev);
+          }
+        });
+
+        notes = Array.from(map.values());
+        saveNotes();
+        window.renderNotes();
+        toast("Импорт выполнен.", "ok");
+        haptic([8,12,8]);
+      }catch(e){
+        toast("Импорт не удался: битый JSON.", "err");
+        haptic([40,40,40]);
+      }
+    }
+
+    /**********************
+     * TEMPLATES
+     **********************/
+    const TEMPLATES = {
+      idea_basic: {
+        title: "Скелет идеи",
+        apply: () => ({
+          title: "Идея: …",
+          field: "inp-idea",
+          text:
+`# Эффект (что видит зритель)
+— …
+
+# Условия
+— Где/когда/какая аудитория: …
+
+# Метод (черновик, без деталей)
+— …
+
+# “Крючок”
+— Почему это запомнят: …
+
+# Реквизит
+— …
+
+# Репетиция
+— 1) … 2) … 3) …`
+        })
+      },
+      idea_presentation: {
+        title: "Подача",
+        apply: () => ({
+          title: "Подача: …",
+          field: "inp-idea",
+          text:
+`# Интро (5–10 сек)
+— …
+
+# Линия эмоций
+— 1) Интерес → 2) Сомнение → 3) ВАУ → 4) Тишина → 5) Аплодисменты
+
+# Реплики-ключи (3 шт)
+1) …
+2) …
+3) …
+
+# Финальная точка (как закрываю)
+— …`
+        })
+      },
+      idea_risks: {
+        title: "Риски/провалы",
+        apply: () => ({
+          title: "Риски: …",
+          field: "inp-idea",
+          text:
+`# Где может сломаться
+— …
+
+# План B (если зритель делает не то)
+— …
+
+# План C (если реквизит подвёл)
+— …
+
+# Скрытые допущения
+— …
+
+# Что проверить на репетиции
+— …`
+        })
+      },
+      script_classic: {
+        title: "Классика 60–90с",
+        apply: () => ({
+          title: "Сценарий: …",
+          fields: { speech: "inp-script-speech", action: "inp-script-action" },
+          speech:
+`[Интро]
+Дам вам одну маленькую загадку…
+
+[Условия]
+Важно: вы всё контролируете. Я — нет.
+
+[Наращивание]
+Смотрите внимательно… сейчас будет момент, где мозг сдаётся.
+
+[Кульминация]
+Сейчас. Прямо. Здесь.
+
+[Финал]
+Вот почему магия — это не трюк. Это выбор видеть невозможное.`,
+          action:
+`[Интро]
+— Выхожу в центр. Пауза 1 сек. Контакт глазами.
+
+[Условия]
+— Медленно показываю реквизит. Чистые руки.
+
+[Наращивание]
+— Темп 70%. Паузы после каждой фразы.
+
+[Кульминация]
+— Резкий “клик” действием + тишина.
+
+[Финал]
+— Улыбка. Шаг назад. Дать зрителям секунду “переварить”.`
+        })
+      },
+      script_comedy: {
+        title: "Comedy beat",
+        apply: () => ({
+          title: "Comedy: …",
+          fields: { speech: "inp-script-speech", action: "inp-script-action" },
+          speech:
+`[Setup]
+Я сейчас покажу фокус. Он безопасный… почти.
+
+[First laugh]
+Если что — делаем вид, что так и было задумано.
+
+[Escalation]
+Смотрите: вы думаете, что контролируете ситуацию…
+
+[Twist]
+…а ситуация думает иначе.
+
+[Tag]
+Аплодисменты — это как чаевые. Не обязательно, но приятно.`,
+          action:
+`— Уверенная стойка.
+— На “почти” — микро-пауза и взгляд в зал.
+— На “иначе” — физический акцент (жест/поворот/смена плана).
+— В финале — пауза, дать смеху пройти.`
+        })
+      },
+      script_stage: {
+        title: "Сцена (структура)",
+        apply: () => ({
+          title: "Сцена: …",
+          fields: { speech: "inp-script-speech", action: "inp-script-action" },
+          speech:
+`[Открытие]
+Добрый вечер! Сегодня мы проверим: реальность — это договор.
+
+[Вовлечение]
+Мне нужен один смелый человек… (и один терпеливый).
+
+[Правила]
+Ничего не прячем. Вы всё видите. И всё равно — не поймёте.
+
+[Момент]
+Сейчас будет то, что потом вы будете вспоминать ночью.
+
+[Закрытие]
+Если вам кажется, что это невозможно — вы правы.`,
+          action:
+`— Свет: центр.
+— Вызов ассистента: уверенно, без суеты.
+— Правила: темп медленный, ясные жесты.
+— “Момент”: пауза, акцент, поворот к залу.
+— Закрытие: поклон, шаг назад.`
+        })
+      },
+      secret_structure: {
+        title: "Структура секрета",
+        apply: () => ({
+          title: "Секрет: …",
+          field: "inp-secret",
+          text:
+`# Что происходит (сухо)
+— …
+
+# Ключевой принцип
+— …
+
+# Подготовка
+— …
+
+# Исполнение (по шагам)
+1) …
+2) …
+3) …
+
+# Углы / свет / дистанция
+— …
+
+# Fail-safe (если пошло не так)
+— …
+
+# Что НЕ говорить зрителю
+— …`
+        })
+      },
+      check_micro: {
+        title: "Чек-лист: Микро-шоу",
+        applyChecklist: () => ([
+          { text:"Колода/подготовка (стек/форс/дупликаты)", checked:false },
+          { text:"Монеты/восстановление/магнит (если нужно)", checked:false },
+          { text:"Резинки/нить/клипса", checked:false },
+          { text:"Салфетки/маркер/блокнот", checked:false },
+          { text:"Запасной “быстрый эффект” (на отказ зрителя)", checked:false },
+          { text:"Проверка карманов: порядок слева→право", checked:false }
+        ])
+      },
+      check_stage: {
+        title: "Чек-лист: Сцена",
+        applyChecklist: () => ([
+          { text:"Звук: микрофон/петля/запас батарейки", checked:false },
+          { text:"Свет: контроль бликов/теней", checked:false },
+          { text:"Реквизит: основной + дубль критичных деталей", checked:false },
+          { text:"Точка выхода/ухода со сцены", checked:false },
+          { text:"Ассистент/волонтёр: сценарий общения", checked:false },
+          { text:"Музыка/тайминг: старт/стоп/финал", checked:false }
+        ])
+      },
+      check_before_go: {
+        title: "Чек-лист: Перед выходом",
+        applyChecklist: () => ([
+          { text:"Вода/дыхание 10 циклов", checked:false },
+          { text:"Руки: сухие/чистые", checked:false },
+          { text:"Карманы: порядок 1–2–3", checked:false },
+          { text:"Финальная фраза/последний бит в голове", checked:false },
+          { text:"План B на случай сбоя", checked:false }
+        ])
+      }
+    };
+
+    function currentTemplateKeys(){
+      if(editorType === "idea") return ["idea_basic","idea_presentation","idea_risks"];
+      if(editorType === "script") return ["script_classic","script_comedy","script_stage"];
+      if(editorType === "secret") return ["secret_structure"];
+      if(editorType === "checklist") return ["check_micro","check_stage","check_before_go"];
+      return [];
+    }
+
+    function buildTemplatePopover(){
+      const list = document.getElementById("templates-list");
+      if(!list) return;
+      list.innerHTML = "";
+
+      const keys = currentTemplateKeys();
+      keys.forEach(k => {
+        const t = TEMPLATES[k];
+        const btn = document.createElement("button");
+        btn.className = "w-full text-left px-3 py-2 rounded-xl hover:bg-white/5 transition";
+        btn.innerHTML = `
+          <div class="flex items-start gap-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-amber-400 mt-[2px]"></i>
+            <div>
+              <div class="text-xs font-semibold text-slate-200">${escapeHtml(t.title)}</div>
+              <div class="text-[10px] text-slate-500">Вставить</div>
+            </div>
+          </div>
+        `;
+        btn.onclick = () => { window.applyTemplate(k); closeTemplatePopover(); };
+        list.appendChild(btn);
+      });
+
+      lucide.createIcons();
+    }
+
+    window.toggleTemplatePopover = () => {
+      const pop = document.getElementById("templates-popover");
+      const isOpen = pop.classList.contains("show");
+      if(isOpen) closeTemplatePopover();
+      else {
+        buildTemplatePopover();
+        pop.classList.add("show");
+      }
+      haptic(6);
+    }
+
+    function closeTemplatePopover(){
+      document.getElementById("templates-popover").classList.remove("show");
+    }
+
+    window.applyTemplateQuick = () => {
+      const keys = currentTemplateKeys();
+      if(!keys.length){ toast("Для этого типа нет шаблонов.", "warn"); return; }
+      window.applyTemplate(keys[0]);
+    }
+
+    window.applyTemplate = (key) => {
+      const tpl = TEMPLATES[key];
+      if(!tpl) return;
+
+      if(editorType === "checklist"){
+        const items = tpl.applyChecklist ? tpl.applyChecklist() : [];
+        const hasData = tempChecklist.length > 0;
+        if(hasData && !safeConfirm("Чек-лист не пустой. Заменить шаблоном?")) return;
+        tempChecklist = items;
+        renderChecklist();
+        scheduleDraftSave();
+        toast("Шаблон чек-листа применён.", "ok");
+        haptic(10);
+        return;
+      }
+
+      if(tpl.apply){
+        const pack = tpl.apply();
+
+        const titleEl = document.getElementById("inp-title");
+        if(titleEl.value.trim() === "" && pack.title) titleEl.value = pack.title;
+
+        if(pack.field){
+          const el = document.getElementById(pack.field);
+          const hasText = (el.value || "").trim().length > 0;
+          if(hasText && !safeConfirm("Поле уже заполнено. Заменить содержимое шаблоном?")) return;
+          el.value = pack.text || "";
+        }
+
+        if(pack.fields){
+          const sEl = document.getElementById(pack.fields.speech);
+          const aEl = document.getElementById(pack.fields.action);
+
+          const has = ((sEl.value||"").trim().length>0) || ((aEl.value||"").trim().length>0);
+          if(has && !safeConfirm("Сценарий уже заполнен. Заменить шаблоном?")) return;
+
+          sEl.value = pack.speech || "";
+          aEl.value = pack.action || "";
+        }
+
+        scheduleDraftSave();
+        toast("Шаблон применён.", "ok");
+        haptic(10);
+      }
+    }
+
+    document.addEventListener("click", (e) => {
+      const pop = document.getElementById("templates-popover");
+      const btn = document.getElementById("btn-templates");
+      if(!pop.classList.contains("show")) return;
+      if(pop.contains(e.target) || btn.contains(e.target)) return;
+      closeTemplatePopover();
+    });
+
+    /**********************
+     * SEARCH bind
+     **********************/
+    function bindSearch(){
+      const inp = document.getElementById("search-input");
+      inp.addEventListener("input", () => {
+        clearTimeout(searchDebounce);
+        searchDebounce = setTimeout(() => window.renderNotes(), 120);
+      });
+    }
+
+    /**********************
+     * BG particles
+     **********************/
+    function initParticles(){
+      const canvas = document.getElementById("bg-canvas");
+      const ctx = canvas.getContext("2d");
+
+      const resize = () => { canvas.width = innerWidth; canvas.height = innerHeight; };
+      resize();
+      addEventListener("resize", resize);
+
+      let particles = [];
+      for(let i=0;i<44;i++){
+        particles.push({
+          x:Math.random()*canvas.width,
+          y:Math.random()*canvas.height,
+          size:Math.random()*2.2+0.2,
+          spX:Math.random()*0.35-0.175,
+          spY:Math.random()*0.35-0.175,
+          op:Math.random()*0.45+0.05
+        });
+      }
+
+      function animate(){
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        particles.forEach(p=>{
+          p.x+=p.spX; p.y+=p.spY;
+          if(p.x<0||p.x>canvas.width) p.spX*=-1;
+          if(p.y<0||p.y>canvas.height) p.spY*=-1;
+          ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+          ctx.fillStyle=`rgba(245,158,11,${p.op})`;
+          ctx.fill();
+        });
+        requestAnimationFrame(animate);
+      }
+      animate();
+    }
+
+    /**********************
+     * INIT
+     **********************/
+    document.addEventListener("DOMContentLoaded", () => {
+      loadPinMeta();
+      loadViewMode();
+      loadNotes();
+      initParticles();
+      bindSearch();
+      buildTemplatePopover();
+
+      window.setCategory("cards");
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
